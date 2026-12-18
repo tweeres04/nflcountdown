@@ -1,8 +1,176 @@
 [
 	{
+		"team": "Algeria",
+		"abbreviation": "ALG",
+		"color_1": "#006233",
+		"color_2": "#D21034"
+	},
+	{
+		"team": "Argentina",
+		"abbreviation": "ARG",
+		"color_1": "#75AADB",
+		"color_2": "#F6B40E"
+	},
+	{
+		"team": "Australia",
+		"abbreviation": "AUS",
+		"color_1": "#00843D",
+		"color_2": "#FFCD00"
+	},
+	{
 		"team": "Brazil",
 		"abbreviation": "BRA",
 		"color_1": "#009C3B",
 		"color_2": "#FEDF00"
+	},
+	{
+		"team": "Cameroon",
+		"abbreviation": "CMR",
+		"color_1": "#007A5E",
+		"color_2": "#CE1126"
+	},
+	{
+		"team": "Canada",
+		"abbreviation": "CAN",
+		"color_1": "#D52B1E",
+		"color_2": "#1A1A1A"
+	},
+	{
+		"team": "China PR",
+		"abbreviation": "CHN",
+		"color_1": "#DE2910",
+		"color_2": "#FFDE00"
+	},
+	{
+		"team": "Colombia",
+		"abbreviation": "COL",
+		"color_1": "#FCD116",
+		"color_2": "#003893"
+	},
+	{
+		"team": "DPR Korea",
+		"abbreviation": "PRK",
+		"color_1": "#ED1C27",
+		"color_2": "#024FA2"
+	},
+	{
+		"team": "Denmark",
+		"abbreviation": "DEN",
+		"color_1": "#C8102E",
+		"color_2": "#1F1F1F"
+	},
+	{
+		"team": "England",
+		"abbreviation": "ENG",
+		"color_1": "#CE1124",
+		"color_2": "#012169"
+	},
+	{
+		"team": "France",
+		"abbreviation": "FRA",
+		"color_1": "#0055A4",
+		"color_2": "#EF4135"
+	},
+	{
+		"team": "Germany",
+		"abbreviation": "GER",
+		"color_1": "#1F1F1F",
+		"color_2": "#DD0000"
+	},
+	{
+		"team": "Iceland",
+		"abbreviation": "ISL",
+		"color_1": "#02529C",
+		"color_2": "#DC1E35"
+	},
+	{
+		"team": "Italy",
+		"abbreviation": "ITA",
+		"color_1": "#0064AA",
+		"color_2": "#009246"
+	},
+	{
+		"team": "Jamaica",
+		"abbreviation": "JAM",
+		"color_1": "#007749",
+		"color_2": "#FFB81C"
+	},
+	{
+		"team": "Japan",
+		"abbreviation": "JPN",
+		"color_1": "#BC002D",
+		"color_2": "#1F1F1F"
+	},
+	{
+		"team": "Korea Republic",
+		"abbreviation": "KOR",
+		"color_1": "#CD2E3A",
+		"color_2": "#0047A0"
+	},
+	{
+		"team": "Malawi",
+		"abbreviation": "MWI",
+		"color_1": "#CE1126",
+		"color_2": "#339E35"
+	},
+	{
+		"team": "Mexico",
+		"abbreviation": "MEX",
+		"color_1": "#006847",
+		"color_2": "#CE1126"
+	},
+	{
+		"team": "Morocco",
+		"abbreviation": "MAR",
+		"color_1": "#C1272D",
+		"color_2": "#006233"
+	},
+	{
+		"team": "Netherlands",
+		"abbreviation": "NED",
+		"color_1": "#FF6600",
+		"color_2": "#21468B"
+	},
+	{
+		"team": "New Zealand",
+		"abbreviation": "NZL",
+		"color_1": "#1F1F1F",
+		"color_2": "#CC142B"
+	},
+	{
+		"team": "Norway",
+		"abbreviation": "NOR",
+		"color_1": "#BA0C2F",
+		"color_2": "#00205B"
+	},
+	{
+		"team": "Philippines",
+		"abbreviation": "PHI",
+		"color_1": "#0038A8",
+		"color_2": "#CE1126"
+	},
+	{
+		"team": "Republic of Ireland",
+		"abbreviation": "IRL",
+		"color_1": "#169B62",
+		"color_2": "#FF883E"
+	},
+	{
+		"team": "Spain",
+		"abbreviation": "ESP",
+		"color_1": "#AA151B",
+		"color_2": "#F1BF00"
+	},
+	{
+		"team": "Sweden",
+		"abbreviation": "SWE",
+		"color_1": "#005B99",
+		"color_2": "#FECC02"
+	},
+	{
+		"team": "USA",
+		"abbreviation": "USA",
+		"color_1": "#3C3B6E",
+		"color_2": "#B22234"
 	}
 ]
