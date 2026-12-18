@@ -400,7 +400,7 @@ export default function Countdown({
 					<h1 className="text-2xl">{pageTitle}</h1>
 				</div>
 
-				{LEAGUE === 'WORLDCUP' && team ? (
+				{(LEAGUE === 'WORLDCUP' || LEAGUE === 'WWC') && team ? (
 					<div className="relative w-fit mx-auto my-8 rounded-tr-[32px] rounded-bl-[32px] ring-4 ring-white shadow-xl after:pointer-events-none after:absolute after:inset-0 after:rounded-tr-[32px] after:rounded-bl-[32px] after:bg-[linear-gradient(135deg,rgba(255,255,255,0.5)_0%,rgba(255,255,255,0.15)_35%,rgba(255,255,255,0)_60%)]">
 						<img
 							src={logo}
