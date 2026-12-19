@@ -46,5 +46,29 @@
 		"abbreviation": "VAN",
 		"color_1": "#10447F",
 		"color_2": "#AD6A43"
+	},
+	{
+		"team": "Detroit Clutch",
+		"abbreviation": "DET",
+		"color_1": "#151515",
+		"color_2": "#C02B2D"
+	},
+	{
+		"team": "Hamilton Havoc",
+		"abbreviation": "HAM",
+		"color_1": "#64111D",
+		"color_2": "#F2A900"
+	},
+	{
+		"team": "San Jose Sea Lions",
+		"abbreviation": "SJ",
+		"color_1": "#2B71B8",
+		"color_2": "#0B233F"
+	},
+	{
+		"team": "Vegas Vanguards",
+		"abbreviation": "VGS",
+		"color_1": "#686F12",
+		"color_2": "#041E42"
 	}
 ]

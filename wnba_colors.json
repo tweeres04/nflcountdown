@@ -88,5 +88,11 @@
 		"abbreviation": "PDX",
 		"color_1": "#C8102E",
 		"color_2": "#CEE5EB"
+	},
+	{
+		"team": "Houston Comets",
+		"abbreviation": "HOU",
+		"color_1": "#CE0E2D",
+		"color_2": "#0C2340"
 	}
 ]

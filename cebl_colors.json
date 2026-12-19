@@ -78,5 +78,13 @@
 		"teamId": 21,
 		"color_1": "#1E3365",
 		"color_2": "#D21D5B"
+	},
+	{
+		"team": "Kitchener-Waterloo Titans",
+		"nickname": "Titans",
+		"abbreviation": "KWT",
+		"teamId": 57,
+		"color_1": "#D8442C",
+		"color_2": "#001924"
 	}
 ]
