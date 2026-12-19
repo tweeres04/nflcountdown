@@ -1,71 +1,104 @@
-import fs from 'fs/promises'
-import path, { dirname } from 'path'
-import { fileURLToPath } from 'url'
 import cfbColors from '../cfb_colors.json'
+import { getEventTeams, type EspnEvent } from './espnSoccer'
+import {
+	keepCurrentSeasons,
+	runScheduleFetch,
+	saveSchedule,
+} from './saveSchedule'
 
-const cfbTeamAbbreviations = cfbColors.map((team) => team.abbreviation)
+// Group 80 is the FBS, college football's top division
+const SCOREBOARD_URL =
+	'https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?groups=80'
+const REGULAR_SEASON = '2'
+const POSTSEASON = '3'
 
-// Get the directory name in ES module scope
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
+// We only have pages for the Power 4 and Notre Dame
+const listedTeams = cfbColors.map((team) => team.abbreviation)
 
-// CFB 2026 season: late August 2026 through January 2027 (includes bowls + CFP)
-const CFB_SEASON_START = '20260822'
-const CFB_SEASON_END = '20270120'
-const CFB_SCHEDULE_URL = `https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?limit=1000&dates=${CFB_SEASON_START}-${CFB_SEASON_END}&groups=80`
-
-const OUTPUT_FILE =
-	process.env.NODE_ENV === 'production'
-		? path.join(__dirname, 'data', 'cfb_schedule.json')
-		: path.join(__dirname, '..', 'data', 'cfb_schedule.json')
-
-async function fetchAndSaveCfbSchedule() {
-	try {
-		console.log(`Fetching CFB schedule from ${CFB_SCHEDULE_URL}...`)
-		const response = await fetch(CFB_SCHEDULE_URL)
-
-		if (!response.ok) {
-			throw new Error(`HTTP error! status: ${response.status}`)
-		}
-
-		const scheduleData = await response.json()
-
-		// Filter to only include games where both teams are in our Power 4 + ND list
-		const filteredEvents = scheduleData.events.filter((event: any) => {
-			const competition = event.competitions?.[0]
-			if (!competition) return false
-
-			const homeTeam = competition.competitors?.find(
-				(c: any) => c.homeAway === 'home'
-			)
-			const awayTeam = competition.competitors?.find(
-				(c: any) => c.homeAway === 'away'
-			)
-
-			return (
-				homeTeam?.team?.abbreviation &&
-				awayTeam?.team?.abbreviation &&
-				cfbTeamAbbreviations.includes(homeTeam.team.abbreviation) &&
-				cfbTeamAbbreviations.includes(awayTeam.team.abbreviation)
-			)
-		})
-
-		const outputData = {
-			...scheduleData,
-			events: filteredEvents,
-		}
-
-		console.log(`Saving CFB schedule to ${OUTPUT_FILE}...`)
-		await fs.mkdir(path.dirname(OUTPUT_FILE), { recursive: true })
-		await fs.writeFile(OUTPUT_FILE, JSON.stringify(outputData))
-
-		console.log(
-			`Successfully fetched and saved CFB schedule (${filteredEvents.length} games).`
-		)
-	} catch (error) {
-		console.error('Error fetching or saving CFB schedule:', error)
-		process.exit(1)
-	}
+interface CfbEvent extends EspnEvent {
+	id: string
 }
 
-fetchAndSaveCfbSchedule()
+interface CfbScoreboard {
+	leagues: {
+		season: { year: number }
+		calendar: { value: string; entries: { value: string }[] }[]
+	}[]
+	events: CfbEvent[]
+}
+
+async function fetchScoreboard(params: string): Promise<CfbScoreboard> {
+	const url = `${SCOREBOARD_URL}&${params}`
+	console.log(`Fetching ${url}...`)
+	const response = await fetch(url)
+	if (!response.ok) {
+		throw new Error(`HTTP ${response.status} from ${url}`)
+	}
+	return response.json()
+}
+
+async function fetchSeason(year: number): Promise<CfbEvent[]> {
+	// The calendar is the requested season's, and empty until it's published.
+	// Always ask for a week, or ESPN adds games from other seasons.
+	const { leagues } = await fetchScoreboard(
+		`dates=${year}&seasontype=${REGULAR_SEASON}&week=1&limit=1`
+	)
+	const weeks = leagues[0].calendar
+		.filter(({ value }) => [REGULAR_SEASON, POSTSEASON].includes(value))
+		.flatMap(({ value, entries }) =>
+			entries.map(
+				(week) =>
+					`dates=${year}&seasontype=${value}&week=${week.value}&limit=500`
+			)
+		)
+
+	// Playoff games are in both postseason "weeks" (Bowls and CFP), so key by ID
+	const events = new Map<string, CfbEvent>()
+	const batchSize = 4
+	for (let i = 0; i < weeks.length; i += batchSize) {
+		const scoreboards = await Promise.all(
+			weeks.slice(i, i + batchSize).map(fetchScoreboard)
+		)
+		for (const event of scoreboards.flatMap(({ events }) => events)) {
+			if (getEventTeams(event).some((team) => listedTeams.includes(team))) {
+				events.set(event.id, event)
+			}
+		}
+	}
+
+	return [...events.values()]
+}
+
+runScheduleFetch('cfb', async () => {
+	const scoreboard = await fetchScoreboard('limit=1')
+	const { year } = scoreboard.leagues[0].season
+
+	const games = [...(await fetchSeason(year)), ...(await fetchSeason(year + 1))]
+	// ESPN starts a new season year in February, before its schedule is out
+	if (games.length === 0) games.push(...(await fetchSeason(year - 1)))
+
+	const events = keepCurrentSeasons(
+		games,
+		(event) => event.date,
+		(event) => event.season.year,
+		new Date()
+	).sort((a, b) => a.date.localeCompare(b.date)) // The site takes the first upcoming game
+	await saveSchedule('cfb', { ...scoreboard, events }, (schedule) =>
+		schedule.events.map((event) => event.date)
+	)
+
+	// Most of the feed's teams are unlisted on purpose, so assertKnownTeams can't
+	// help. But if ESPN renames a listed team, all its games drop out above.
+	const regularSeason = events.filter(
+		(event) => event.season.slug === 'regular-season'
+	)
+	const teamsWithGames = new Set(regularSeason.flatMap(getEventTeams))
+	const missingTeams = listedTeams.filter((team) => !teamsWithGames.has(team))
+	if (regularSeason.length > 0 && missingTeams.length > 0) {
+		throw new Error(
+			`Saved, but some teams have no games. Check if ESPN changed their abbreviations: ${missingTeams.join(
+				', '
+			)}`
+		)
+	}
+})

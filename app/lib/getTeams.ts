@@ -13,7 +13,7 @@ import { ceblTeamToTeam } from './ceblGameToGame'
 import { mlsTeamToTeam } from './mlsGameToGame'
 import { nwslTeamToTeam } from './nwslGameToGame'
 import { pwhlTeamToTeam } from './pwhlGameToGame'
-import { cfbTeamToTeam } from './cfbGameToGame'
+import { getCfbTeams } from './cfbGameToGame'
 import { worldCupTeamToTeam } from './worldCupGameToGame'
 import { wwcTeamToTeam } from './wwcGameToGame'
 import type {
@@ -138,12 +138,7 @@ export async function getTeams(league: string): Promise<Team[]> {
 	} else if (LEAGUE === 'CFB') {
 		const raw = await readFile('data/cfb_schedule.json', 'utf-8')
 		const schedule: CfbScheduleApi = JSON.parse(raw)
-		teams = uniqBy(
-			schedule.events.flatMap((e) =>
-				e.competitions[0].competitors.map((c) => c.team)
-			),
-			'id'
-		).map(cfbTeamToTeam)
+		teams = getCfbTeams(schedule)
 	} else if (LEAGUE === 'WORLDCUP') {
 		const raw = await readFile('data/worldcup_schedule.json', 'utf-8')
 		const schedule: WorldCupScheduleApi = JSON.parse(raw)

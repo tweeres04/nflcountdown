@@ -1,58 +1,61 @@
-import { it, expect } from 'vitest'
+import { afterAll, beforeAll, expect, it } from 'vitest'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { readFile, stat, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { findScheduleProblems, LEAGUE_CHECKS } from './scheduleChecks'
 
-// Smoke test that every schedule getter can still fetch from its upstream and
-// produce valid output. This makes live network calls, so it's deliberately
-// kept out of the default `vitest` run (see vite.config.ts) and is invoked on
-// demand with `npm run verify-schedules`. It's the tripwire for upstream breakage
-// like a CDN starting to 403 or an API rotating credentials.
+// Fetches every league's live schedule and checks it the way the site reads
+// it. This makes live network calls, so it's deliberately kept out of the
+// default `vitest` run (see vite.config.ts) and is invoked on demand with `npm
+// run verify-schedules`. It's the tripwire for upstream breakage like a CDN
+// starting to 403, an API rotating credentials or a new season we don't pick up.
 
 const execFileAsync = promisify(execFile)
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const repoRoot = path.join(__dirname, '..')
+const repoRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tsx = path.join(repoRoot, 'cron', 'node_modules', '.bin', 'tsx')
 
 const TIMEOUT = 120_000
 
-// Each getter writes data/<league>_schedule.json. Listed explicitly so adding a
-// new getter is a conscious step that also adds test coverage.
-const getters = [
-	{ league: 'nba', script: 'getNbaSchedule.ts' },
-	{ league: 'wnba', script: 'getWnbaSchedule.ts' },
-	{ league: 'nfl', script: 'getNflSchedule.ts' },
-	{ league: 'mlb', script: 'getMlbSchedule.ts' },
-	{ league: 'nhl', script: 'getNhlSchedule.ts' },
-	{ league: 'cpl', script: 'getCplSchedule.ts' },
-	{ league: 'mls', script: 'getMlsSchedule.ts' },
-	{ league: 'nwsl', script: 'getNwslSchedule.ts' },
-	{ league: 'pwhl', script: 'getPwhlSchedule.ts' },
-	{ league: 'cfb', script: 'getCfbSchedule.ts' },
-	{ league: 'worldcup', script: 'getWorldCupSchedule.ts' },
-]
+// Everything happens in a temp folder, so running this never touches data/.
+let workDir: string
 
-it.concurrent.each(getters)(
-	'fetches the $league schedule',
-	async ({ league, script }) => {
-		const outputFile = path.join(repoRoot, 'data', `${league}_schedule.json`)
+beforeAll(async () => {
+	workDir = await mkdtemp(path.join(tmpdir(), 'verify-schedules-'))
+	process.chdir(workDir) // The app reads schedules from ./data
+})
 
-		// Remove any existing output so we're asserting on this run's fetch.
-		await rm(outputFile, { force: true })
+afterAll(async () => {
+	process.chdir(repoRoot)
+	await rm(workDir, { recursive: true })
+})
 
+it('covers every league fetcher', async () => {
+	const fetchers = (await readdir(path.join(repoRoot, 'cron'))).filter((file) =>
+		/^get.+Schedule\.ts$/.test(file)
+	)
+	const covered = Object.values(LEAGUE_CHECKS).map((check) => check.script)
+	expect(covered.sort()).toEqual(fetchers.sort())
+})
+
+it.concurrent.each(Object.entries(LEAGUE_CHECKS))(
+	'fetches a good %s schedule',
+	async (league, { script }) => {
 		// Getters exit non-zero on failure, so a clean run means the fetch worked.
 		await execFileAsync(tsx, [path.join('cron', script)], {
 			cwd: repoRoot,
 			timeout: TIMEOUT - 10_000,
+			env: {
+				...process.env,
+				SCHEDULE_DATA_DIR: path.join(workDir, 'data'),
+				SCHEDULE_ALERT_EMAIL: '', // Never email anyone from a test
+			},
 		})
 
-		// The run should have produced a non-trivial, parseable schedule file.
-		const { size } = await stat(outputFile)
-		expect(size).toBeGreaterThan(500)
-		expect(JSON.parse(await readFile(outputFile, 'utf8'))).toBeTruthy()
+		expect(await findScheduleProblems(league)).toEqual([])
 	},
 	TIMEOUT
 )

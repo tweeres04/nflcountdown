@@ -16,6 +16,8 @@ COPY ./cebl_colors.json /
 COPY ./mls_colors.json /
 COPY ./nwsl_colors.json /
 COPY ./pwhl_colors.json /
+COPY ./mlb_teams.json /
+COPY ./cron/saveSchedule.ts ./cron/espnSoccer.ts ./cron/fifa.ts ./
 COPY ./cron/getNbaSchedule.ts .
 COPY ./cron/getNflSchedule.ts .
 COPY ./cron/getMlbSchedule.ts .

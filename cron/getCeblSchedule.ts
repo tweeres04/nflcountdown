@@ -1,13 +1,10 @@
-import fs from 'fs/promises'
-import path, { dirname } from 'path'
-import { fileURLToPath } from 'url'
 import ceblColors from '../cebl_colors.json'
-
-const ceblTeamIds = ceblColors.map((team) => team.teamId)
-
-// Get the directory name in ES module scope
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
+import {
+	assertKnownTeams,
+	isUpcoming,
+	runScheduleFetch,
+	saveSchedule,
+} from './saveSchedule'
 
 const CEBL_API_BASE = 'https://api.data.cebl.ca'
 // Public client key baked into the CEBL stats hub's JS bundle
@@ -15,12 +12,24 @@ const CEBL_API_BASE = 'https://api.data.cebl.ca'
 // If fetches start returning 401, re-extract it from the stats hub bundle.
 const CEBL_API_KEY = '800chyzv2hvur3z0ogh39cve2zok0c'
 
-const OUTPUT_FILE =
-	process.env.NODE_ENV === 'production'
-		? path.join(__dirname, 'data', 'cebl_schedule.json')
-		: path.join(__dirname, '..', 'data', 'cebl_schedule.json')
+interface CeblTeam {
+	id: number
+	name_en: string
+}
 
-async function fetchJson(pathname: string) {
+interface CeblGame {
+	start_time_utc: string
+	status: string // The feed spells cancelled games 'CANELLED'
+	home_team_id: number
+	away_team_id: number
+}
+
+interface CeblSchedule {
+	season: number
+	games: CeblGame[]
+}
+
+async function fetchJson<T>(pathname: string): Promise<T> {
 	const response = await fetch(`${CEBL_API_BASE}${pathname}`, {
 		headers: { 'X-Api-Key': CEBL_API_KEY },
 	})
@@ -30,41 +39,46 @@ async function fetchJson(pathname: string) {
 	return response.json()
 }
 
-async function fetchAndSaveCeblSchedule() {
-	try {
-		// The season list is the source of truth for which year to fetch —
-		// the next season's games only appear once the league publishes them
-		// (typically late winter), so off-season runs keep serving the most
-		// recent season until then.
-		console.log(`Fetching CEBL seasons from ${CEBL_API_BASE}/seasons/...`)
-		const seasons: { year: number; is_active: boolean }[] =
-			await fetchJson('/seasons/')
-		const season =
-			seasons.find((s) => s.is_active) ??
-			seasons.reduce((max, s) => (s.year > max.year ? s : max))
+runScheduleFetch('cebl', async () => {
+	const seasons = await fetchJson<{ year: number }[]>('/seasons/')
+	const teams = await fetchJson<CeblTeam[]>('/teams/')
 
-		console.log(`Fetching CEBL schedule for ${season.year}...`)
-		const games = await fetchJson(`/games/${season.year}/`)
+	// Lists every club there's ever been, but not All-Star sides. Their game is
+	// marked as regular season, so this is the only way to tell.
+	const teamNames = new Map(
+		teams.map((team) => [team.id, `${team.name_en} (team id ${team.id})`])
+	)
 
-		// Filter to known teams (also drops any placeholder finals games)
-		const filteredGames = games.filter(
-			(game: any) =>
-				ceblTeamIds.includes(game.home_team_id) &&
-				ceblTeamIds.includes(game.away_team_id)
+	// Work back from the newest season to one that's over. We want the season
+	// that's under way, or else the next one, or else the last one. A season can
+	// be listed, and even marked active, before it has any games.
+	let schedule: CeblSchedule | undefined
+	for (const { year } of seasons.sort((a, b) => b.year - a.year)) {
+		const seasonGames = await fetchJson<CeblGame[]>(`/games/${year}/`)
+		const games = seasonGames.filter(
+			(game) =>
+				teamNames.has(game.home_team_id) &&
+				teamNames.has(game.away_team_id) &&
+				!game.status.startsWith('CAN')
 		)
+		if (games.length === 0) continue
 
-		console.log(`Saving CEBL schedule to ${OUTPUT_FILE}...`)
-		// Ensure the directory exists
-		await fs.mkdir(path.dirname(OUTPUT_FILE), { recursive: true })
-		await fs.writeFile(OUTPUT_FILE, JSON.stringify({ games: filteredGames }))
-
-		console.log(
-			`Successfully fetched and saved CEBL schedule (${filteredGames.length} games).`
+		const isOver = !games.some((game) =>
+			isUpcoming(game.start_time_utc, new Date())
 		)
-	} catch (error) {
-		console.error('Error fetching or saving CEBL schedule:', error)
-		process.exit(1)
+		if (!schedule || !isOver) schedule = { season: year, games }
+		if (isOver) break
 	}
-}
+	if (!schedule) throw new Error('No season has any games')
 
-fetchAndSaveCeblSchedule()
+	await saveSchedule('cebl', schedule, (saved) =>
+		saved.games.map((game) => game.start_time_utc)
+	)
+	assertKnownTeams(
+		schedule.games.flatMap((game) => [
+			teamNames.get(game.home_team_id)!,
+			teamNames.get(game.away_team_id)!,
+		]),
+		ceblColors.map((team) => teamNames.get(team.teamId)!)
+	)
+})

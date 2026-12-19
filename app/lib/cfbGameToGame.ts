@@ -1,5 +1,12 @@
+import { uniqBy } from 'lodash-es'
 import cfbColors from '../../cfb_colors.json'
-import { Team, Game, CfbTeamApi, CfbEventApi } from './types'
+import {
+	Team,
+	Game,
+	CfbTeamApi,
+	CfbEventApi,
+	CfbScheduleApi,
+} from './types'
 
 export function cfbTeamToTeam({
 	id,
@@ -14,10 +21,6 @@ export function cfbTeamToTeam({
 	// a mismatch silently drops every one of that team's games from the feed.
 	const colorData = cfbColors.find((c) => c.abbreviation === abbreviation)
 
-	if (!colorData) {
-		console.error('No colors found for CFB team', displayName, abbreviation)
-	}
-
 	return {
 		id: id,
 		nickName: name, // e.g. "Wolverines", "Crimson Tide", "Buckeyes"
@@ -28,8 +31,25 @@ export function cfbTeamToTeam({
 		abbreviation: abbreviation.replace('&', ''),
 		primaryColor: colorData?.color_1 || `#${color}` || '#000000',
 		secondaryColor: colorData?.color_2 || `#${alternateColor}` || '#333333',
+		unlisted: !colorData,
 	}
 }
+
+// The teams we have pages for. The schedule also has their opponents from
+// smaller conferences, and playoff spots that aren't decided yet.
+export function getCfbTeams(schedule: CfbScheduleApi): Team[] {
+	return uniqBy(
+		schedule.events.flatMap((e) =>
+			e.competitions[0].competitors.map((c) => c.team)
+		),
+		'id'
+	)
+		.map(cfbTeamToTeam)
+		.filter((team) => !team.unlisted)
+}
+
+// ESPN gives undecided playoff spots a negative team id
+const isUndecided = (team: CfbTeamApi) => Number(team.id) < 0
 
 /**
  * Transforms an ESPN CFB API event object to the unified Game type.
@@ -62,8 +82,12 @@ export function cfbGameToGame(event: CfbEventApi): Game {
 	return {
 		id: event.id,
 		time,
-		homeTeam: cfbTeamToTeam(homeCompetitor.team),
-		awayTeam: cfbTeamToTeam(awayCompetitor.team),
+		homeTeam: isUndecided(homeCompetitor.team)
+			? null
+			: cfbTeamToTeam(homeCompetitor.team),
+		awayTeam: isUndecided(awayCompetitor.team)
+			? null
+			: cfbTeamToTeam(awayCompetitor.team),
 		startTimeTbd,
 		broadcast: broadcastNames || null,
 		neutralSite: competition.neutralSite ?? null,

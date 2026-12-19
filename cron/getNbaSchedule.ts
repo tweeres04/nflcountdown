@@ -1,58 +1,62 @@
-import fs from 'fs/promises'
-import path, { dirname } from 'path'
-import { fileURLToPath } from 'url' // Import necessary functions
 import nbaColors from '../nba_colors.json'
+import {
+	assertKnownTeams,
+	runScheduleFetch,
+	saveSchedule,
+} from './saveSchedule'
 
-const nbaTeamAbbreviations = nbaColors.map((team) => team.abbreviation)
-
-// Get the directory name in ES module scope
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
-
-const NBA_SCHEDULE_URL =
-	'https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json'
-const OUTPUT_FILE =
-	process.env.NODE_ENV === 'production'
-		? path.join(__dirname, 'data', 'nba_schedule.json')
-		: path.join(__dirname, '..', 'data', 'nba_schedule.json')
-
-async function fetchAndSaveNbaSchedule() {
-	try {
-		console.log(`Fetching NBA schedule from ${NBA_SCHEDULE_URL}...`)
-		// cdn.nba.com is behind Akamai, which returns 403 without a Referer.
-		const response = await fetch(NBA_SCHEDULE_URL, {
-			headers: { Referer: 'https://www.nba.com/' },
-		})
-
-		if (!response.ok) {
-			throw new Error(`HTTP error! status: ${response.status}`)
-		}
-
-		const data = await response.json()
-
-		const onlyNbaGames = data.leagueSchedule.gameDates.map((gameDate) => ({
-			...gameDate,
-			games: gameDate.games.filter(
-				(game) =>
-					nbaTeamAbbreviations.includes(
-						game.homeTeam.teamTricode.toUpperCase()
-					) &&
-					nbaTeamAbbreviations.includes(game.awayTeam.teamTricode.toUpperCase())
-			),
-		}))
-
-		data.leagueSchedule.gameDates = onlyNbaGames
-
-		console.log(`Saving NBA schedule to ${OUTPUT_FILE}...`)
-		// Ensure the directory exists
-		await fs.mkdir(path.dirname(OUTPUT_FILE), { recursive: true })
-		await fs.writeFile(OUTPUT_FILE, JSON.stringify(data))
-
-		console.log('Successfully fetched and saved NBA schedule.')
-	} catch (error) {
-		console.error('Error fetching or saving NBA schedule:', error)
-		process.exit(1)
-	}
+interface NbaGame {
+	gameId: string
+	gameDateTimeUTC: string
+	homeTeam: { teamTricode: string }
+	awayTeam: { teamTricode: string }
 }
 
-fetchAndSaveNbaSchedule()
+interface NbaSchedule {
+	leagueSchedule: { gameDates: { games: NbaGame[] }[] }
+}
+
+// Only ever has one season. The next one replaces it around mid-August.
+const NBA_SCHEDULE_URL =
+	'https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json'
+
+const getGames = ({ leagueSchedule }: NbaSchedule) =>
+	leagueSchedule.gameDates.flatMap((gameDate) => gameDate.games)
+
+// The game type is the ID's third digit: 1 is preseason and 3 is All-Star, the
+// only games with teams from outside the league. Don't go by the "Preseason"
+// label, which some years is missing at first. A game with blank tricodes
+// doesn't have its teams yet.
+const isLeagueGame = ({ gameId, homeTeam, awayTeam }: NbaGame) =>
+	!['1', '3'].includes(gameId[2]) &&
+	homeTeam.teamTricode &&
+	awayTeam.teamTricode
+
+runScheduleFetch('nba', async () => {
+	// cdn.nba.com is behind Akamai, which returns 403 without a Referer.
+	const response = await fetch(NBA_SCHEDULE_URL, {
+		headers: { Referer: 'https://www.nba.com/' },
+	})
+	if (!response.ok) {
+		throw new Error(`HTTP error! status: ${response.status}`)
+	}
+
+	const schedule: NbaSchedule = await response.json()
+	for (const gameDate of schedule.leagueSchedule.gameDates) {
+		gameDate.games = gameDate.games.filter(isLeagueGame)
+	}
+
+	await saveSchedule('nba', schedule, (saved) =>
+		getGames(saved).map((game) => game.gameDateTimeUTC)
+	)
+
+	// Games against a team we don't list are saved too. Without them, its
+	// opponents would count down to the wrong game.
+	assertKnownTeams(
+		getGames(schedule).flatMap((game) => [
+			game.homeTeam.teamTricode,
+			game.awayTeam.teamTricode,
+		]),
+		nbaColors.map((team) => team.abbreviation)
+	)
+})

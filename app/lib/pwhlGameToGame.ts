@@ -25,9 +25,13 @@ export function pwhlTeamToTeam(
 }
 
 export function pwhlGameToGame(game: PwhlGameApi): Game {
+	const startTimeTbd = game.TimeTbd === '1'
+
 	return {
 		id: game.ID,
-		time: game.GameDateISO8601,
+		// These come as midnight Eastern, which is the day before out west. Noon
+		// UTC is the right day everywhere.
+		time: startTimeTbd ? `${game.Date}T12:00:00Z` : game.GameDateISO8601,
 		homeTeam: pwhlTeamToTeam(
 			game.HomeID,
 			game.HomeCode,
@@ -42,7 +46,7 @@ export function pwhlGameToGame(game: PwhlGameApi): Game {
 			game.VisitorNickname,
 			game.VisitorLongName
 		),
-		startTimeTbd: false,
+		startTimeTbd,
 		broadcast: null,
 	}
 }

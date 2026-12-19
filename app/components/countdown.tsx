@@ -341,17 +341,21 @@ export default function Countdown({
 					<span className="text-white/60">
 						{matchupPreposition(game, team.abbreviation)}
 					</span>
-					<Link
-						to={`/${LEAGUE.toLowerCase()}/${opposingTeam.abbreviation.toLowerCase()}`}
-						className="content-link flex items-center gap-1"
-					>
-						<Logo
-							src={teamLogo(LEAGUE, opposingTeam.abbreviation.toLowerCase())}
-							fallbackSrc={`/logos/${LEAGUE.toLowerCase()}.svg`}
-							className="size-6"
-						/>
-						{opposingTeam.fullName}
-					</Link>
+					{opposingTeam.unlisted ? (
+						<span>{opposingTeam.fullName}</span>
+					) : (
+						<Link
+							to={`/${LEAGUE.toLowerCase()}/${opposingTeam.abbreviation.toLowerCase()}`}
+							className="content-link flex items-center gap-1"
+						>
+							<Logo
+								src={teamLogo(LEAGUE, opposingTeam.abbreviation.toLowerCase())}
+								fallbackSrc={`/logos/${LEAGUE.toLowerCase()}.svg`}
+								className="size-6"
+							/>
+							{opposingTeam.fullName}
+						</Link>
+					)}
 				</div>
 			) : null
 		) : null

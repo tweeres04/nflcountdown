@@ -5,6 +5,8 @@ export type Team = {
 	abbreviation: string
 	primaryColor: string
 	secondaryColor: string
+	// An opponent we don't cover, so it has no page or logo to link to
+	unlisted?: boolean
 }
 
 type IsoDateString = string
@@ -186,25 +188,17 @@ export interface CflSquadApi {
 	id: number
 	name: string
 	shortName: string
-	score: number | null
 }
 
 export interface CflGameApi {
 	id: number
 	date: string
-	status: string
 	homeSquad: CflSquadApi
 	awaySquad: CflSquadApi
 }
 
 export interface CflRoundApi {
-	id: number
-	status: string
-	name: string
-	type: string // 'PRE' | 'REG' | 'POST'
-	number: number
-	startDate: string
-	endDate: string
+	type: string // 'REG' | 'POST'
 	tournaments: CflGameApi[]
 }
 
@@ -249,6 +243,7 @@ export interface PwhlGameApi {
 	ID: string
 	Date: string
 	GameDateISO8601: string
+	TimeTbd: string // '1' until the start time is set
 	SeasonID: string
 	HomeID: string
 	HomeCode: string

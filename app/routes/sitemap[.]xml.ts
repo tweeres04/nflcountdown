@@ -12,7 +12,7 @@ import { ceblTeamToTeam } from '~/lib/ceblGameToGame'
 import { mlsTeamToTeam } from '~/lib/mlsGameToGame'
 import { nwslTeamToTeam } from '~/lib/nwslGameToGame'
 import { pwhlTeamToTeam } from '~/lib/pwhlGameToGame'
-import { cfbTeamToTeam } from '~/lib/cfbGameToGame'
+import { getCfbTeams } from '~/lib/cfbGameToGame'
 import { worldCupTeamToTeam } from '~/lib/worldCupGameToGame'
 import { wwcTeamToTeam } from '~/lib/wwcGameToGame'
 import { readFile } from 'node:fs/promises'
@@ -144,12 +144,7 @@ export async function loader() {
 					pwhlTeamToTeam(g.HomeID, g.HomeCode, g.HomeCity, g.HomeNickname, g.HomeLongName)
 			  )
 			: LEAGUE === 'CFB'
-			? uniqBy(
-					cfbSchedule.events.flatMap((e) =>
-						e.competitions[0].competitors.map((c) => c.team)
-					),
-					'id'
-			  ).map(cfbTeamToTeam)
+			? getCfbTeams(cfbSchedule)
 			: LEAGUE === 'WORLDCUP'
 			? (uniqBy(
 					worldCupSchedule.Results.flatMap((m) => [m.Home, m.Away]).filter(

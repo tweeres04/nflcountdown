@@ -1,42 +1,15 @@
-import { writeFile } from 'node:fs/promises'
 import crypto from 'node:crypto'
-import path, { dirname } from 'path'
-import { fileURLToPath } from 'url'
-
-// Type definitions for NFL API response
-interface Team {
-	id: string
-	fullName: string
-	abbreviation: string
-}
+import {
+	keepCurrentSeasons,
+	runScheduleFetch,
+	saveSchedule,
+} from './saveSchedule'
 
 interface Game {
-	id: string
-	homeTeam: Team
-	awayTeam: Team
-	date: string
-	time: string
-	season: string
+	time: string | null // null until the NFL picks a kickoff time
+	season: number
 	seasonType: string
-	gameType: string
-	status: string
 }
-
-interface Pagination {
-	limit: number
-	token: string
-}
-
-interface NflApiResponse {
-	games: Game[]
-	pagination?: Pagination
-}
-
-type SeasonType = 'REG' | 'POST'
-
-// Get the directory name in ES module scope
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
 
 // nfl.com gets an anonymous access token by POSTing these public client
 // credentials (baked into its frontend) to the identity endpoint. Replicating
@@ -79,13 +52,9 @@ async function getAccessToken(): Promise<string> {
 	return accessToken
 }
 
-async function fetchGames(
-	seasonType: SeasonType,
-	accessToken: string
-): Promise<NflApiResponse> {
+async function fetchGames(season: number, accessToken: string) {
 	const url = new URL('https://api.nfl.com/experience/v1/games')
-	url.searchParams.set('season', '2026')
-	url.searchParams.set('seasonType', seasonType)
+	url.searchParams.set('season', String(season))
 	url.searchParams.set('limit', '10000')
 
 	const response = await fetch(url, {
@@ -95,45 +64,31 @@ async function fetchGames(
 	})
 
 	if (!response.ok) {
-		throw new Error(`API request failed: ${response.status}`)
+		throw new Error(`Failed to get ${season} NFL games: ${response.status}`)
 	}
 
-	return response.json()
+	const { games } = (await response.json()) as { games: Game[] }
+	// Leaves out the preseason (PRE) and Pro Bowls (PRO)
+	return games.filter((game) => ['REG', 'POST'].includes(game.seasonType))
 }
 
-async function getNflSchedule() {
+runScheduleFetch('nfl', async () => {
 	const accessToken = await getAccessToken()
 
-	const [regularSeasonData, postseasonData] = await Promise.all([
-		fetchGames('REG', accessToken),
-		fetchGames('POST', accessToken).catch((err) => {
-			console.log('Failed to fetch postseason games:', err.message)
-			return { games: [] }
-		}),
-	])
+	// Seasons are named for the year they start in and end the next February.
+	// The API has no season list, and returns no games for unpublished seasons.
+	const year = new Date().getUTCFullYear()
+	const seasons = await Promise.all(
+		[year - 1, year].map((season) => fetchGames(season, accessToken))
+	)
 
-	const mergedData = {
-		...regularSeasonData,
-		games: [
-			...(regularSeasonData?.games || []),
-			...(postseasonData?.games || []),
-		],
-	}
-
-	const outputFile =
-		process.env.NODE_ENV === 'production'
-			? path.join(__dirname, 'data', 'nfl_schedule.json')
-			: path.join(__dirname, '..', 'data', 'nfl_schedule.json')
-	await writeFile(outputFile, JSON.stringify(mergedData))
-
-	console.log(`NFL schedule saved to ${outputFile}`)
-	console.log(`Regular season games: ${regularSeasonData?.games?.length || 0}`)
-	console.log(`Postseason games: ${postseasonData?.games?.length || 0}`)
-	console.log(`Total games: ${mergedData.games.length}`)
-}
-
-try {
-	getNflSchedule()
-} catch (error) {
-	console.error('Error fetching NFL schedule:', error)
-}
+	const games = keepCurrentSeasons(
+		seasons.flat(),
+		(game) => game.time,
+		(game) => game.season,
+		new Date()
+	)
+	await saveSchedule('nfl', { games }, (schedule) =>
+		schedule.games.map((game) => game.time)
+	)
+})

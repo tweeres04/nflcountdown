@@ -156,27 +156,45 @@ export function {league}GameToGame(apiGame: {League}GameApi): Game {
 
 ### 4. Create Schedule Fetcher
 
-Create `cron/get{League}Schedule.ts`:
+Create `cron/get{League}Schedule.ts`. Use the helpers in `cron/saveSchedule.ts`: they refuse to replace a good schedule with an empty or older one, report teams we don't list, and send an alert and exit non-zero when anything fails.
 
 ```typescript
-import { writeFile } from 'node:fs/promises'
+import {league}Colors from '../{league}_colors.json'
+import {
+	assertKnownTeams,
+	keepCurrentSeasons,
+	runScheduleFetch,
+	saveSchedule,
+} from './saveSchedule'
 
-async function main() {
-  // Fetch from API
-  const response = await fetch('https://api.example.com/schedule')
-  const data = await response.json()
-  
-  // Transform and save
-  await writeFile(
-    '../data/{league}_schedule.json',
-    JSON.stringify(data, null, 2)
-  )
-  
-  console.log(`Saved ${data.games.length} games`)
-}
+runScheduleFetch('{league}', async () => {
+	const response = await fetch('https://api.example.com/schedule')
+	if (!response.ok) {
+		throw new Error(`HTTP error! status: ${response.status}`)
+	}
+	const { games }: { games: {League}Game[] } = await response.json()
 
-main()
+	const currentGames = keepCurrentSeasons(
+		games,
+		(game) => game.startTime,
+		(game) => game.season,
+		new Date()
+	)
+	await saveSchedule('{league}', { games: currentGames }, (schedule) =>
+		schedule.games.map((game) => game.startTime)
+	)
+	assertKnownTeams(
+		currentGames.flatMap((game) => [game.homeTeam.abbrev, game.awayTeam.abbrev]),
+		{league}Colors.map((team) => team.abbreviation)
+	)
+})
 ```
+
+- **Never hard-code a season, year or date range.** Get the current season from the feed, or it breaks next year.
+- **Don't filter games by the colors file.** A new team's games would vanish without anyone noticing. Save them and let `assertKnownTeams` report the team.
+- Leave out preseason, All-Star games and spots that aren't decided yet, using a field in the feed.
+
+Then add the league to `LEAGUE_CHECKS` in `cron/scheduleChecks.ts`, and run `npm run verify-schedules`. It fetches every league into a temp folder and checks that each team page has a next game.
 
 Add to `cron/package.json`:
 ```json
@@ -524,20 +542,20 @@ npm run dev
 - **Season**: May - September
 
 ### WWC (FIFA Women's World Cup)
-- **API**: Same FIFA API as the men's World Cup — `api.fifa.com/api/v3/calendar/matches?idSeason=289120` (Brazil 2027, idCompetition=103). Find future season ids via `api.fifa.com/api/v3/seasons?idCompetition=103`. Types alias the `WorldCup*` types.
+- **API**: Same FIFA API as the men's World Cup — `api.fifa.com/api/v3/calendar/matches` with idCompetition=103. The cron finds the newest tournament that has matches via `api.fifa.com/api/v3/seasons?idCompetition=103`, so there's no season ID to update. Types alias the `WorldCup*` types.
 - **Launched pre-schedule**: FIFA lists the season with real dates but zero matches until the calendar publishes. The site handles this: empty team list (plain nav link), countdown falls back to the calculated rule (June 24, quadrennial from 2027). Teams/matches flow in automatically from the daily cron.
 - **Tournament copy**: `TOURNAMENT_LEAGUES` set in schema-helpers drops the word "season" for both World Cups — add future tournaments there, not via `=== 'WORLDCUP'` checks.
 - **Logo**: Wikipedia's emblem SVG is black-on-transparent; the site copy has `fill="white"` added to the root `<svg>` so unfilled (default-black) paths render white on dark backgrounds while the trophy's explicit fills are untouched.
 - **When teams qualify** (late 2026 – early 2027): add nations to `wwc_colors.json` (seeded with Brazil) and copy their flag SVGs from `public/logos/worldcup/` into `public/logos/wwc/` (same nations, same flags), plus flag-icons for any nation not in the men's set.
 
 ### CFL (Canadian Football League)
-- **API**: Official scoreboard feed (`cflscoreboard.cfl.ca/json/scoreboard/rounds.json`) — the source behind cfl.ca/schedule. ESPN dropped CFL data after 2023; don't use it. Top-level array of rounds (`PRE`/`REG`/`POST`) with games in `tournaments`; the cron drops preseason and wraps the array in `{ rounds }`. Playoff placeholder games have `TBD` squads — the colors-file whitelist filters them out.
+- **API**: `cfl.ca/api/v1/content`, the public API behind cfl.ca/schedule. It lists every season, so the cron loads the newest two. The league's scoreboard feed (`cflscoreboard.cfl.ca/json/scoreboard/rounds.json`) has the same games and team IDs but switches to the new season weeks later. ESPN dropped CFL data after 2023; don't use it. The cron drops preseason and undecided playoff games, and saves `{ rounds }` with games in `tournaments`.
 - **Feed quirk**: says "Ottawa RedBlacks"; the colors file's `team`/`nickname` fields normalize naming (`cflTeamToTeam` prefers them over feed names).
 - **Logos**: All 9 teams + league logo extracted as real vector SVGs from the CFL's shared WordPress theme sprite (`cfl.ca/wp-content/themes/cfl.ca/common/images/icons/icons.data.svg.css` — data-URI SVGs per `.icon-logo-{city}` rule). Wikipedia lacks current SVGs for Edmonton (reverted to classic EE, only old elk-head SVG exists) and Montreal.
 - **9 teams**, season June - November, `kickoff`, countdown uses "the" prefix
 
 ### NSL (Northern Super League)
-- **API**: ESPN (`site.api.espn.com/apis/site/v2/sports/soccer/can.w.nsl/scoreboard?limit=1000&dates=YYYY0401-YYYY1130`) — identical format to MLS/NWSL, reuses MLS type aliases. The `dates` range selects the season; the response's `season.year` always reports the current season regardless, so don't trust it.
+- **API**: ESPN (`site.api.espn.com/apis/site/v2/sports/soccer/can.w.nsl/scoreboard?limit=1000&dates=YYYY`), identical format to MLS/NWSL, reuses MLS type aliases. ESPN rejects date ranges (HTTP 400), so ask for whole years. Use each event's `season.year`; the one at the top of the response always reports the current season.
 - **Logos**: Wikipedia SVGs (mix of `wikipedia/en/` fair-use and `commons/` paths). Wikimedia 403s default curl user agents — send a browser UA. League logo is a mint (#00FFB9) wordmark that works on dark backgrounds.
 - **6 teams** (2026), season April - November, `kickoff`, soccer "no the" countdown copy
 - **Abbreviations**: plain city codes (VAN/CAL/TOR/OTT/MON/HAL)

@@ -222,13 +222,17 @@ export function generateSportsEventSchema(
 			'@type': 'SportsTeam',
 			name: homeTeam.fullName,
 			sport: getSportName(league),
-			url: `https://teamcountdown.com/${lowercaseLeague}/${homeTeam.abbreviation.toLowerCase()}`,
+			url: homeTeam.unlisted
+				? undefined
+				: `https://teamcountdown.com/${lowercaseLeague}/${homeTeam.abbreviation.toLowerCase()}`,
 		},
 		awayTeam: {
 			'@type': 'SportsTeam',
 			name: awayTeam.fullName,
 			sport: getSportName(league),
-			url: `https://teamcountdown.com/${lowercaseLeague}/${awayTeam.abbreviation.toLowerCase()}`,
+			url: awayTeam.unlisted
+				? undefined
+				: `https://teamcountdown.com/${lowercaseLeague}/${awayTeam.abbreviation.toLowerCase()}`,
 		},
 		organizer: {
 			'@type': 'SportsOrganization',

@@ -16,6 +16,6 @@ export default defineConfig({
 	test: {
 		// The live schedule-getter smoke test is opt-in via `npm run
 		// verify-schedules`, so keep it out of the default vitest run.
-		exclude: [...configDefaults.exclude, 'cron/**'],
+		exclude: [...configDefaults.exclude, 'cron/schedules.test.ts'],
 	},
 })

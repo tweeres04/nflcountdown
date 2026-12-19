@@ -51,7 +51,7 @@ export function nwslGameToGame(event: NwslEventApi, viewingTeamAbbrev?: string):
 		time: event.date,
 		homeTeam: nwslTeamToTeam(homeCompetitor.team),
 		awayTeam: nwslTeamToTeam(awayCompetitor.team),
-		startTimeTbd: false,
+		startTimeTbd: !competition.timeValid,
 		broadcast: broadcastNames || null,
 	}
 }

@@ -1,135 +1,101 @@
-import fs from 'fs/promises'
-import path, { dirname } from 'path'
-import { fileURLToPath } from 'url'
 import nhlColors from '../nhl_colors.json'
-
-// Get the directory name in ES module scope
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = dirname(__filename)
+import {
+	assertKnownTeams,
+	keepCurrentSeasons,
+	runScheduleFetch,
+	saveSchedule,
+} from './saveSchedule'
 
 const NHL_API_BASE = 'https://api-web.nhle.com/v1'
-const OUTPUT_FILE =
-	process.env.NODE_ENV === 'production'
-		? path.join(__dirname, 'data', 'nhl_schedule.json')
-		: path.join(__dirname, '..', 'data', 'nhl_schedule.json')
+const PRESEASON = 1
+const REGULAR_SEASON = 2
 
-// All NHL team abbreviations
 const nhlTeamAbbreviations = nhlColors.map((team) => team.abbreviation)
 
 interface NhlGame {
 	id: number
-	gameDate: string
+	season: number // 20262027
+	gameType: number // 1=preseason, 2=regular, 3=playoffs
 	startTimeUTC: string
-	gameType: number
-	gameState: string
-	homeTeam: {
-		id: number
-		commonName: { default: string }
-		placeName: { default: string }
-		abbrev: string
-		score?: number
-	}
-	awayTeam: {
-		id: number
-		commonName: { default: string }
-		placeName: { default: string }
-		abbrev: string
-		score?: number
-	}
+	homeTeam: { abbrev: string }
+	awayTeam: { abbrev: string }
 }
 
 interface TeamScheduleResponse {
+	currentSeason: number
+	nextSeason?: number // Only there once the next season has games
 	games: NhlGame[]
 }
 
-async function fetchTeamSchedule(teamAbbrev: string): Promise<NhlGame[]> {
-	const url = `${NHL_API_BASE}/club-schedule-season/${teamAbbrev}/now`
-	console.log(`Fetching schedule for ${teamAbbrev}...`)
-
-	const response = await fetch(url, {
-		headers: {
-			Accept: 'application/json',
-		},
-		redirect: 'follow',
-	})
-
+async function fetchTeamSchedule(
+	teamAbbrev: string,
+	season: number | 'now'
+): Promise<TeamScheduleResponse> {
+	const url = `${NHL_API_BASE}/club-schedule-season/${teamAbbrev}/${season}`
+	const response = await fetch(url)
 	if (!response.ok) {
-		console.error(
-			`Failed to fetch schedule for ${teamAbbrev}: ${response.status}`
-		)
-		return []
+		throw new Error(`${url} responded with ${response.status}`)
 	}
-
-	const data: TeamScheduleResponse = await response.json()
-	return data.games || []
+	return response.json()
 }
 
-async function fetchAndSaveNhlSchedule() {
-	try {
-		console.log('Fetching NHL schedules for all teams...')
+async function fetchSeason(season: number): Promise<NhlGame[]> {
+	console.log(`Fetching the ${season} NHL schedule for all teams...`)
+	// Both teams list the same game, so key by ID
+	const games = new Map<number, NhlGame>()
 
-		// Fetch schedules for all teams in parallel (with some batching to avoid rate limits)
-		const allGames: NhlGame[] = []
-		const seenGameIds = new Set<number>()
+	// Fetch in small batches with a pause between, or the API rate limits us
+	const batchSize = 2
+	for (let i = 0; i < nhlTeamAbbreviations.length; i += batchSize) {
+		if (i > 0) await new Promise((resolve) => setTimeout(resolve, 1000))
 
-		// Fetch in batches to avoid overwhelming the API
-		const batchSize = 2
-		for (let i = 0; i < nhlTeamAbbreviations.length; i += batchSize) {
-			const batch = nhlTeamAbbreviations.slice(i, i + batchSize)
-			const batchResults = await Promise.all(
-				batch.map((abbrev) => fetchTeamSchedule(abbrev))
-			)
-
-			for (const games of batchResults) {
-				for (const game of games) {
-					// Deduplicate games by ID
-					if (!seenGameIds.has(game.id)) {
-						seenGameIds.add(game.id)
-						allGames.push(game)
-					}
-				}
-			}
-
-			// Small delay between batches
-			if (i + batchSize < nhlTeamAbbreviations.length) {
-				await new Promise((resolve) => setTimeout(resolve, 1000))
-			}
-		}
-
-		// Filter out preseason games (gameType 1) and sort by date
-		const regularAndPlayoffGames = allGames
-			.filter((game) => game.gameType !== 1)
-			.sort(
-				(a, b) =>
-					new Date(a.startTimeUTC).getTime() -
-					new Date(b.startTimeUTC).getTime()
-			)
-
-		const outputData = {
-			games: regularAndPlayoffGames,
-		}
-
-		console.log(`Saving NHL schedule to ${OUTPUT_FILE}...`)
-		// Ensure the directory exists
-		await fs.mkdir(path.dirname(OUTPUT_FILE), { recursive: true })
-		await fs.writeFile(OUTPUT_FILE, JSON.stringify(outputData))
-
-		console.log(`Successfully fetched and saved NHL schedule.`)
-		console.log(`Total unique games: ${regularAndPlayoffGames.length}`)
-		console.log(
-			`Regular season games: ${
-				regularAndPlayoffGames.filter((g) => g.gameType === 2).length
-			}`
+		const schedules = await Promise.all(
+			nhlTeamAbbreviations
+				.slice(i, i + batchSize)
+				.map((teamAbbrev) => fetchTeamSchedule(teamAbbrev, season))
 		)
-		console.log(
-			`Playoff games: ${
-				regularAndPlayoffGames.filter((g) => g.gameType === 3).length
-			}`
-		)
-	} catch (error) {
-		console.error('Error fetching or saving NHL schedule:', error)
-		process.exit(1)
+		for (const game of schedules.flatMap((schedule) => schedule.games)) {
+			if (game.gameType !== PRESEASON) games.set(game.id, game)
+		}
 	}
+
+	return [...games.values()]
 }
 
-fetchAndSaveNhlSchedule()
+runScheduleFetch('nhl', async () => {
+	const now = new Date()
+
+	// We don't know when /now moves on to a new season, and a new season can
+	// start out empty or preseason only. So start from the newest one, and get
+	// the one before it too unless the newest is already under way.
+	const { currentSeason, nextSeason } = await fetchTeamSchedule(
+		nhlTeamAbbreviations[0],
+		'now'
+	)
+	const newestSeason = nextSeason ?? currentSeason
+	const games = await fetchSeason(newestSeason)
+	if (!games.some((game) => new Date(game.startTimeUTC) < now)) {
+		games.push(...(await fetchSeason(newestSeason - 10001))) // 20262027 -> 20252026
+	}
+
+	const currentGames = keepCurrentSeasons(
+		games,
+		(game) => game.startTimeUTC,
+		(game) => game.season,
+		now
+	).sort(
+		(a, b) =>
+			new Date(a.startTimeUTC).getTime() - new Date(b.startTimeUTC).getTime()
+	)
+
+	await saveSchedule('nhl', { games: currentGames }, (schedule) =>
+		schedule.games.map((game) => game.startTimeUTC)
+	)
+
+	assertKnownTeams(
+		currentGames
+			.filter((game) => game.gameType === REGULAR_SEASON)
+			.flatMap((game) => [game.homeTeam.abbrev, game.awayTeam.abbrev]),
+		nhlTeamAbbreviations
+	)
+})

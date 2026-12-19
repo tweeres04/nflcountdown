@@ -52,7 +52,7 @@ export function mlsGameToGame(event: MlsEventApi, viewingTeamAbbrev?: string): G
 		time: event.date,
 		homeTeam: mlsTeamToTeam(homeCompetitor.team),
 		awayTeam: mlsTeamToTeam(awayCompetitor.team),
-		startTimeTbd: false, // ESPN API includes exact times
+		startTimeTbd: !competition.timeValid,
 		broadcast: broadcastNames || null,
 	}
 }

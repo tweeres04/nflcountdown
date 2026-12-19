@@ -43,17 +43,21 @@ export default function Matchup({
 								vs
 							</span>
 						)}
-						<Link
-							to={`/${lowercaseLeague}/${abbrev}`}
-							className="content-link flex items-center gap-1"
-						>
-							<Logo
-								src={teamLogo(league, abbrev)}
-								fallbackSrc={`/logos/${lowercaseLeague}.svg`}
-								className="size-6"
-							/>
-							{t.fullName}
-						</Link>
+						{t.unlisted ? (
+							<span>{t.fullName}</span>
+						) : (
+							<Link
+								to={`/${lowercaseLeague}/${abbrev}`}
+								className="content-link flex items-center gap-1"
+							>
+								<Logo
+									src={teamLogo(league, abbrev)}
+									fallbackSrc={`/logos/${lowercaseLeague}.svg`}
+									className="size-6"
+								/>
+								{t.fullName}
+							</Link>
+						)}
 					</React.Fragment>
 				)
 			})}

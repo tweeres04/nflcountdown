@@ -2,16 +2,15 @@ import { defer, LoaderFunctionArgs } from '@remix-run/node'
 import { useLoaderData } from '@remix-run/react'
 import { RouteErrorBoundary } from '~/components/route-error-boundary'
 
-import { addHours, isFuture } from 'date-fns'
 import Countdown from '~/components/countdown'
 import { getTeamAndGames } from '~/lib/getTeamAndGames'
+import { getNextGame } from '~/lib/getNextGame'
 import { getAllTeamsByLeague } from '~/lib/getTeams'
 import { generateMeta } from '~/lib/generateMeta'
 import { getSuggestedGames } from '~/lib/getSuggestedGames'
 import { getAffiliateLinks } from '~/lib/affiliate-service'
 import { redirectIfAbbreviationRenamed } from '~/lib/abbreviation-redirects'
-import { Game } from '~/lib/types'
-import { gameDurationHours, getLeagueDisplayName } from '~/lib/schema-helpers'
+import { getLeagueDisplayName } from '~/lib/schema-helpers'
 import Footer from '~/components/footer'
 
 export { generateMeta as meta }
@@ -26,9 +25,7 @@ export async function loader({
 		getAllTeamsByLeague(),
 	])
 
-	const nextGame = games.find(
-		(g: Game) => g.time && isFuture(addHours(g.time, gameDurationHours(LEAGUE)))
-	)
+	const nextGame = getNextGame(games, LEAGUE)
 
 	const canShowPreview =
 		!!process.env.GOOGLE_AI_API_KEY &&
